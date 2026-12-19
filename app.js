@@ -12,9 +12,9 @@ const LANGS = {
   de: { name: 'Deutsch', en: 'German', flag: '🇩🇪', tutor: 'Felix', avatar: '🧑‍🎤', bcp: 'de-DE', cls: 'de' },
 };
 const VOICES = {
-  warm: { label: '🎙️ Warm & deep', voice: 'onyx', tone: 'a warm, deep, smooth and charming' },
-  smooth: { label: 'Smooth', voice: 'ash', tone: 'a smooth, calm and confident' },
-  cheer: { label: 'Cheerful', voice: 'echo', tone: 'a bright, cheerful and friendly' },
+  warm: { label: '🎙️ Warm & deep', voice: 'onyx', tone: 'Speak in a very deep, low, warm, slow, velvety and charming male voice, like a calm late-night radio host.' },
+  smooth: { label: '😎 Smooth', voice: 'ash', tone: 'Speak in a smooth, relaxed, confident, slightly husky male voice at a medium pace, like a friendly local you meet at a cafe.' },
+  cheer: { label: '😄 Cheerful', voice: 'echo', tone: 'Speak in a bright, energetic, upbeat, smiling young male voice with lively intonation and a slightly faster pace.' },
 };
 const TOPICS = ['🍝 Food', '✈️ Travel', '⚽ Football', '🎬 Films', '🎵 Music', '💼 Work', '🐶 Pets', '🏛️ History', '🚀 Space', '👋 Everyday chat'];
 const FALLBACK_FACTS = {
@@ -107,12 +107,14 @@ async function wordCard(l, word) {
 
 /* ---------- voice ---------- */
 let audio = null, unlocked = false;
+let voiceStatus = 'No voice played yet.';
+function setVoiceStatus(t) { voiceStatus = t; const e = document.getElementById('vstat'); if (e) e.textContent = t; }
 const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAABErAAABAAgAZGF0YQAAAAA=';
 function unlockAudio() {
   if (unlocked) return; unlocked = true;
   audio = new Audio(SILENT); audio.play().catch(() => {});
 }
-async function speak(text, l) {
+async function speak(text, l, announce) {
   const L = LANGS[l];
   stopSpeech();
   let lastErr = '';
@@ -120,15 +122,21 @@ async function speak(text, l) {
     for (const model of TTS_MODELS) {
       try {
         const body = { model, voice: VOICES[S.voice].voice, input: text, response_format: 'mp3' };
-        if (model.startsWith('gpt-4o')) body.instructions = `Speak natural native ${L.en} with ${VOICES[S.voice].tone} young male voice. Clear, relaxed pace for a learner.`;
+        if (model.startsWith('gpt-4o')) body.instructions = `${VOICES[S.voice].tone} Use a natural native ${L.en} accent. Pronounce clearly for a learner.`;
         const r = await api('/audio/speech', body);
         const url = URL.createObjectURL(await r.blob());
         if (!audio) audio = new Audio();
         audio.src = url; await audio.play();
+        setVoiceStatus('✅ OpenAI voice "' + VOICES[S.voice].voice + '" (' + model + ')');
+        if (announce) toast('🎙️ OpenAI voice: ' + VOICES[S.voice].voice);
         return;
       } catch (e) { lastErr = e.message; if (/key|credit/i.test(e.message)) break; }
     }
+    setVoiceStatus('⚠️ OpenAI voice failed: ' + lastErr + '. Using phone voice.');
     toast('OpenAI voice failed (' + lastErr + '). Using phone voice.');
+  } else {
+    setVoiceStatus('⚠️ No OpenAI key saved, so the phone voice is used. Save your key first.');
+    toast('Save your OpenAI key first, or the phone voice is used.');
   }
   if ('speechSynthesis' in window) {
     const u = new SpeechSynthesisUtterance(text); u.lang = L.bcp; u.rate = 0.9; u.pitch = 0.8;
@@ -278,8 +286,9 @@ function viewMe(v) {
     'Stored only on this phone and sent only to OpenAI. Create one at platform.openai.com/api-keys.', key,
     h('button', { class: 'btn', onclick: () => { S.key = key.value.trim(); save(); toast(S.key ? 'Key saved ✓' : 'Key removed'); } }, 'Save key')));
   sc.append(h('h2', {}, 'Tutor voice'),
-    h('div', { class: 'chips' }, Object.entries(VOICES).map(([k, x]) => h('button', { class: 'chip' + (S.voice === k ? ' on' : ''), onclick: () => { S.voice = k; save(); render(); unlockAudio(); speak('Hola, soy tu tutor. ¿Qué tal?', 'es'); } }, x.label))),
-    h('p', { class: 'mut', style: 'margin-top:6px' }, 'Tap to hear a preview.'),
+    h('div', { class: 'chips' }, Object.entries(VOICES).map(([k, x]) => h('button', { class: 'chip' + (S.voice === k ? ' on' : ''), onclick: () => { S.voice = k; save(); render(); unlockAudio(); speak('Hola, soy tu tutor. ¿Qué tal? Vamos a practicar español juntos.', 'es', true); } }, x.label))),
+    h('p', { class: 'mut', style: 'margin-top:6px' }, 'Tap to hear a preview. App version 3.'),
+    h('p', { id: 'vstat', class: 'box', style: 'margin-top:8px' }, voiceStatus),
     h('div', { class: 'chips' }, h('button', { class: 'chip' + (S.speak ? ' on' : ''), onclick: () => { S.speak = !S.speak; save(); render(); } }, S.speak ? '🔊 Auto-speak replies: on' : '🔇 Auto-speak replies: off')));
   sc.append(h('h2', {}, 'Your level'),
     h('div', { class: 'chips' }, ['Beginner', 'Intermediate', 'Confident'].map((x) => h('button', { class: 'chip' + (S.level === x ? ' on' : ''), onclick: () => { S.level = x; save(); render(); } }, x))));
