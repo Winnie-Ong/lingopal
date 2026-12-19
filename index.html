@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Lingo Pal – Spanish, Italian, German tutor</title>
+<meta name="description" content="Practise Spanish, Italian and German every day with an AI tutor who explains pronunciation, word meanings and fun facts.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Lingo Pal – your AI language tutor">
+<meta property="og:description" content="Daily Spanish, Italian and German practice with pronunciation tips, word meanings and fun facts.">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#4b3fa0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lingo Pal">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <main id="view"></main>
+  <nav id="tabs" aria-label="Main">
+    <button data-tab="home"><span>🏠</span>Home</button>
+    <button data-tab="chat"><span>💬</span>Chat</button>
+    <button data-tab="words"><span>📖</span>Words</button>
+    <button data-tab="me"><span>⚙️</span>Me</button>
+  </nav>
+</div>
+<div id="sheet" hidden>
+  <div id="sheet-bg"></div>
+  <div id="sheet-body" role="dialog" aria-modal="true"></div>
+</div>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

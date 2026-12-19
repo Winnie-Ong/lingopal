@@ -1,0 +1,17 @@
+{
+  "name": "Lingo Pal",
+  "short_name": "Lingo Pal",
+  "description": "Daily Spanish, Italian and German practice with an AI tutor.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#4b3fa0",
+  "theme_color": "#4b3fa0",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
