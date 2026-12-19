@@ -115,18 +115,20 @@ function unlockAudio() {
 async function speak(text, l) {
   const L = LANGS[l];
   stopSpeech();
+  let lastErr = '';
   if (S.key) {
     for (const model of TTS_MODELS) {
       try {
-        const body = { model, voice: VOICES[S.voice].voice, input: text, format: 'mp3' };
+        const body = { model, voice: VOICES[S.voice].voice, input: text, response_format: 'mp3' };
         if (model.startsWith('gpt-4o')) body.instructions = `Speak natural native ${L.en} with ${VOICES[S.voice].tone} young male voice. Clear, relaxed pace for a learner.`;
         const r = await api('/audio/speech', body);
         const url = URL.createObjectURL(await r.blob());
         if (!audio) audio = new Audio();
         audio.src = url; await audio.play();
         return;
-      } catch (e) { if (/key|credit/i.test(e.message)) break; }
+      } catch (e) { lastErr = e.message; if (/key|credit/i.test(e.message)) break; }
     }
+    toast('OpenAI voice failed (' + lastErr + '). Using phone voice.');
   }
   if ('speechSynthesis' in window) {
     const u = new SpeechSynthesisUtterance(text); u.lang = L.bcp; u.rate = 0.9; u.pitch = 0.8;
