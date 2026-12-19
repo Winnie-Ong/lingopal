@@ -1,10 +1,12 @@
 'use strict';
 /* Lingo Pal: Spanish, Italian, German AI tutor. Vanilla JS, no dependencies.
-   The OpenAI key is typed by the user and stays in this device's localStorage. */
+   The AI key (free Gemini key, or OpenAI) is typed by the user and stays in this device's localStorage. */
 
 const CHAT_MODEL = 'gpt-4o-mini';
 const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
 const API = 'https://api.openai.com/v1';
+const GEMINI_MODEL = 'gemini-flash-latest';
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
 
 const LANGS = {
   es: { name: 'Español', en: 'Spanish', flag: '🇪🇸', tutor: 'Mateo', avatar: '🧔', bcp: 'es-ES', cls: 'es' },
@@ -24,7 +26,7 @@ const FALLBACK_FACTS = {
 };
 
 /* ---------- state ---------- */
-const DEF = { engine: 'phone', pv: {}, key: '', level: 'Beginner', voice: 'warm', speak: true, lang: 'es', topic: {}, chats: {}, saved: [], facts: {}, streak: 0, lastDay: '' };
+const DEF = { provider: 'gemini', gkey: '', engine: 'phone', pv: {}, key: '', level: 'Beginner', voice: 'warm', speak: true, lang: 'es', topic: {}, chats: {}, saved: [], facts: {}, streak: 0, lastDay: '' };
 let S = Object.assign({}, DEF, safeParse(localStorage.getItem('lingopal')));
 function safeParse(t) { try { return JSON.parse(t) || {}; } catch { return {}; } }
 function save() { localStorage.setItem('lingopal', JSON.stringify(S)); }
@@ -68,7 +70,32 @@ async function api(path, body) {
   }
   return r;
 }
+const hasAI = () => (S.provider === 'gemini' ? !!S.gkey : !!S.key);
+async function geminiJSON(messages, temp) {
+  const sys = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+  const contents = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  let r;
+  try {
+    r = await fetch(GEMINI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.gkey },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: temp, responseMimeType: 'application/json' } }),
+    });
+  } catch { throw new Error('Could not reach Gemini. Check your internet connection.'); }
+  if (!r.ok) {
+    let m = ''; try { m = (await r.json()).error.message; } catch {}
+    if (r.status === 400 && /key/i.test(m)) throw new Error('The Gemini key was not accepted. Check it in the Me tab.');
+    if (r.status === 429) throw new Error('Free limit reached for now. Wait a minute and try again.');
+    throw new Error(m || 'Gemini request failed (' + r.status + ')');
+  }
+  const d = await r.json();
+  try { return JSON.parse(d.candidates[0].content.parts.map((p) => p.text || '').join('')); } catch { throw new Error('The tutor sent an unreadable answer. Try again.'); }
+}
 async function askJSON(messages, temp = 0.8) {
+  if (S.provider === 'gemini') {
+    if (!S.gkey) throw new Error('Add your free Gemini key in the Me tab first.');
+    return geminiJSON(messages, temp);
+  }
   const r = await api('/chat/completions', { model: CHAT_MODEL, messages, temperature: temp, response_format: { type: 'json_object' } });
   const d = await r.json();
   try { return JSON.parse(d.choices[0].message.content); } catch { throw new Error('The tutor sent an unreadable answer. Try again.'); }
@@ -194,7 +221,7 @@ function viewHome(v) {
     h('div', { class: 'pill' }, h('b', {}, String(S.saved.length)), 'words saved')));
   const fact = h('div', { class: 'box' }, h('h4', {}, 'Fun fact of the day · ' + LANGS[S.lang].en), FALLBACK_FACTS[S.lang]);
   sc.append(fact);
-  if (!S.key) sc.append(h('div', { class: 'box' }, h('h4', {}, 'One step to start'), 'Add your OpenAI key in the Me tab so the tutor can talk to you.'));
+  if (!hasAI()) sc.append(h('div', { class: 'box' }, h('h4', {}, 'One step to start'), 'Add your free Gemini key in the Me tab so the tutor can talk to you.'));
   else loadFact(fact);
   v.append(sc);
 }
@@ -233,8 +260,8 @@ function viewChat(v) {
     ta.value = ''; ta.style.height = 'auto'; unlockAudio(); doTurn(l, t, chat);
   });
   if (!(S.chats[l] || []).length) {
-    if (S.key) doTurn(l, '', chat);
-    else chat.append(h('div', { class: 'empty' }, `${L.tutor} is ready to chat. Add your OpenAI key in the Me tab to begin.`));
+    if (hasAI()) doTurn(l, '', chat);
+    else chat.append(h('div', { class: 'empty' }, `${L.tutor} is ready to chat. Add your free Gemini key in the Me tab to begin.`));
   }
 }
 
@@ -293,10 +320,20 @@ function viewWords(v) {
 
 function viewMe(v) {
   const sc = h('div', { class: 'scroll' }, h('h1', {}, 'Me'));
+  const gkey = h('input', { class: 'f', type: 'password', placeholder: 'AIza…', autocomplete: 'off', value: S.gkey });
   const key = h('input', { class: 'f', type: 'password', placeholder: 'sk-…', autocomplete: 'off', value: S.key });
-  sc.append(h('div', { class: 'box' }, h('h4', {}, 'OpenAI key'),
-    'Stored only on this phone and sent only to OpenAI. Create one at platform.openai.com/api-keys.', key,
-    h('button', { class: 'btn', onclick: () => { S.key = key.value.trim(); save(); toast(S.key ? 'Key saved ✓' : 'Key removed'); } }, 'Save key')));
+  sc.append(h('div', { class: 'chips' },
+    h('button', { class: 'chip' + (S.provider === 'gemini' ? ' on' : ''), onclick: () => { S.provider = 'gemini'; save(); render(); } }, '✨ Gemini (free)'),
+    h('button', { class: 'chip' + (S.provider === 'openai' ? ' on' : ''), onclick: () => { S.provider = 'openai'; save(); render(); } }, 'OpenAI (paid)')));
+  if (S.provider === 'gemini') {
+    sc.append(h('div', { class: 'box' }, h('h4', {}, 'Free Gemini key'),
+      'Free, no card. Open aistudio.google.com/apikey, sign in with Google, tap Create API key, copy it and paste it here. It stays only on this phone and goes only to Google.', gkey,
+      h('button', { class: 'btn', onclick: () => { S.gkey = gkey.value.trim(); save(); toast(S.gkey ? 'Key saved ✓' : 'Key removed'); } }, 'Save key')));
+  } else {
+    sc.append(h('div', { class: 'box' }, h('h4', {}, 'OpenAI key'),
+      'Stored only on this phone and sent only to OpenAI. Create one at platform.openai.com/api-keys. It needs paid credit.', key,
+      h('button', { class: 'btn', onclick: () => { S.key = key.value.trim(); save(); toast(S.key ? 'Key saved ✓' : 'Key removed'); } }, 'Save key')));
+  }
   const SAMPLE = { es: 'Hola, soy Mateo. ¿Qué tal? Vamos a practicar.', it: 'Ciao, sono Luca. Come stai? Pratichiamo insieme.', de: 'Hallo, ich bin Felix. Wie geht es dir? Üben wir zusammen.' };
   sc.append(h('h2', {}, 'Tutor voice'),
     h('div', { class: 'chips' },
@@ -315,7 +352,7 @@ function viewMe(v) {
         h('button', { class: 'btn alt', onclick: () => { unlockAudio(); speak(SAMPLE[k], k, true); } }, '▶ Preview')));
     }
   }
-  sc.append(h('p', { id: 'vstat', class: 'box', style: 'margin-top:8px' }, voiceStatus), h('p', { class: 'mut' }, 'App version 4.'));
+  sc.append(h('p', { id: 'vstat', class: 'box', style: 'margin-top:8px' }, voiceStatus), h('p', { class: 'mut' }, 'App version 5.'));
   sc.append(h('h2', {}, 'Your level'),
     h('div', { class: 'chips' }, ['Beginner', 'Intermediate', 'Confident'].map((x) => h('button', { class: 'chip' + (S.level === x ? ' on' : ''), onclick: () => { S.level = x; save(); render(); } }, x))));
   sc.append(h('div', { class: 'box' }, h('h4', {}, 'Add to your home screen'),
