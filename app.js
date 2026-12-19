@@ -5,7 +5,7 @@
 const CHAT_MODEL = 'gpt-4o-mini';
 const TTS_MODELS = ['gpt-4o-mini-tts', 'tts-1'];
 const API = 'https://api.openai.com/v1';
-const GEMINI_MODEL = 'gemini-flash-latest';
+const GEMINI_MODEL = 'gemini-flash-lite-latest';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODEL + ':generateContent';
 
 const LANGS = {
@@ -75,17 +75,28 @@ async function geminiJSON(messages, temp) {
   const sys = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
   const contents = messages.filter((m) => m.role !== 'system').map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
   let r;
-  try {
-    r = await fetch(GEMINI_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.gkey },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: temp, responseMimeType: 'application/json' } }),
-    });
-  } catch { throw new Error('Could not reach Gemini. Check your internet connection.'); }
+  for (let tries = 0; tries < 2; tries++) {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
+    try {
+      r = await fetch(GEMINI_URL, {
+        method: 'POST', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': S.gkey },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: temp, responseMimeType: 'application/json' } }),
+      });
+    } catch (e) {
+      clearTimeout(to);
+      if (tries === 0) continue;
+      throw new Error(e && e.name === 'AbortError' ? 'Gemini is slow right now. Please try again.' : 'Could not reach Gemini. Check your internet connection.');
+    }
+    clearTimeout(to);
+    if ((r.status === 503 || r.status === 500) && tries === 0) { await new Promise((z) => setTimeout(z, 1200)); continue; }
+    break;
+  }
   if (!r.ok) {
     let m = ''; try { m = (await r.json()).error.message; } catch {}
     if (r.status === 400 && /key/i.test(m)) throw new Error('The Gemini key was not accepted. Check it in the Me tab.');
     if (r.status === 429) throw new Error('Free limit reached for now. Wait a minute and try again.');
+    if (r.status === 503) throw new Error('Gemini is busy right now. Try again in a moment.');
     throw new Error(m || 'Gemini request failed (' + r.status + ')');
   }
   const d = await r.json();
@@ -352,7 +363,7 @@ function viewMe(v) {
         h('button', { class: 'btn alt', onclick: () => { unlockAudio(); speak(SAMPLE[k], k, true); } }, '▶ Preview')));
     }
   }
-  sc.append(h('p', { id: 'vstat', class: 'box', style: 'margin-top:8px' }, voiceStatus), h('p', { class: 'mut' }, 'App version 5.'));
+  sc.append(h('p', { id: 'vstat', class: 'box', style: 'margin-top:8px' }, voiceStatus), h('p', { class: 'mut' }, 'App version 6.'));
   sc.append(h('h2', {}, 'Your level'),
     h('div', { class: 'chips' }, ['Beginner', 'Intermediate', 'Confident'].map((x) => h('button', { class: 'chip' + (S.level === x ? ' on' : ''), onclick: () => { S.level = x; save(); render(); } }, x))));
   sc.append(h('div', { class: 'box' }, h('h4', {}, 'Add to your home screen'),
